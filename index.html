@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical RAG Chatbot MVP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom scrollbar for chat history */
+        #chat-history::-webkit-scrollbar {
+            width: 8px;
+        }
+        #chat-history::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 10px;
+        }
+        #chat-history::-webkit-scrollbar-track {
+            background-color: #f8fafc;
+        }
+        .user-message {
+            background-color: #3b82f6; /* Blue 500 */
+            color: white;
+            border-radius: 12px 12px 0 12px;
+        }
+        .bot-message {
+            background-color: #f1f5f9; /* Slate 100 */
+            color: #1e293b; /* Slate 800 */
+            border-radius: 12px 12px 12px 0;
+        }
+        /* Custom font for modern look */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="flex flex-col h-screen p-8">
+        
+        <div class="flex flex-col bg-white shadow-xl rounded-xl w-full max-w-4xl mx-auto h-full"> 
+            <header class="p-4 border-b bg-blue-500 text-white rounded-t-xl">
+                <h1 class="text-2xl font-bold">Medical RAG Chatbot</h1>
+            </header>
+
+            <div id="chat-history" class="flex-grow p-4 overflow-y-auto space-y-4">
+                <div class="flex justify-start">
+                    <div class="bot-message p-3 max-w-xs md:max-w-xl shadow-md">
+                        Hello! I'm your medical assistant, Happy to help in anything you need.
+                        <span class="block text-xs text-slate-500 mt-1">Assistant</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-4 border-t">
+                <div class="flex space-x-3">
+                    <input type="text" id="user-input" placeholder="Ask your medical question..."
+                               class="flex-grow p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-gray-700 shadow-sm"
+                               onkeydown="if (event.key === 'Enter') document.getElementById('send-button').click()">
+                    <button id="send-button" onclick="sendMessage()"
+                                class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-150 ease-in-out shadow-lg disabled:bg-gray-400">
+                        Send
+                    </button>
+                    <button id="voice-button" onclick="startVoiceInput()"
+                                class="bg-green-600 hover:bg-green-700 text-white py-3 px-4 rounded-lg transition duration-150 ease-in-out shadow-lg disabled:bg-gray-400">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7v0a7 7 0 01-7-7v0a7 7 0 0114 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18v3m3-3h-6"></path></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+    </div>
+
+    <script>
+        // Use a static session ID for this demo
+        const SESSION_ID = 'demo_user_' + Math.random().toString(36).substring(2, 9);
+        const API_BASE_URL = 'http://127.0.0.1:8000';
+        const chatHistory = document.getElementById('chat-history');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        const voiceButton = document.getElementById('voice-button');
+
+        // --- Utility Functions ---
+
+        /**
+         * Adds a message bubble to the chat history.
+         * @param {string} content The message text.
+         * @param {('user'|'bot')} role The sender of the message.
+         */
+        function addMessage(content, role) {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'}`;
+
+            const messageBubble = document.createElement('div');
+            messageBubble.className = `${role}-message p-3 max-w-xs md:max-w-xl shadow-md`;
+            messageBubble.innerHTML = content.replace(/\n/g, '<br>'); // Preserve line breaks
+
+            const senderTag = document.createElement('span');
+            senderTag.className = 'block text-xs mt-1 ' + (role === 'user' ? 'text-blue-200' : 'text-slate-500');
+            senderTag.textContent = role === 'user' ? 'You' : 'Assistant';
+            messageBubble.appendChild(senderTag);
+            
+            messageWrapper.appendChild(messageBubble);
+            chatHistory.appendChild(messageWrapper);
+            
+            // Scroll to the bottom
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+
+        function setChatState(isLoading) {
+            sendButton.disabled = isLoading;
+            userInput.disabled = isLoading;
+            voiceButton.disabled = isLoading; // Disable voice button too
+            sendButton.textContent = isLoading ? 'Processing...' : 'Send';
+        }
+
+        // Mocks audio playback for the voice demo
+        function playAudioMock() {
+            console.log("Audio playback simulated: The synthesized response is ready.");
+            // In a real app, you would use new Audio().play() here
+            addMessage("*(Simulated audio playback of response)*", 'bot');
+        }
+
+        // --- Main Chat Logic ---
+
+        async function sendMessage(isVoice = false, query = null) {
+            const finalQuery = isVoice ? query : userInput.value.trim();
+            if (!finalQuery) return;
+
+            addMessage(finalQuery, 'user');
+            if (!isVoice) userInput.value = '';
+            setChatState(true);
+
+            const endpoint = isVoice ? '/voice' : '/chat';
+            
+            // Mock audio data for the /voice endpoint call
+            const audioPayload = "VGhpcyBpcyBtb2NrIGF1ZGlvIGRhdGE="; 
+
+            try {
+                const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        session_id: SESSION_ID,
+                        // Voice uses audio_data, Chat uses user_query
+                        ...(isVoice ? { audio_data: audioPayload } : { user_query: finalQuery })
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API returned status ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                // 1. Display Chat Response
+                // Note: /voice returns 'text_response', /chat returns 'response'
+                const textResponse = data.response || data.text_response;
+                addMessage(textResponse, 'bot');
+                
+                // 2. Simulate Audio Playback if this was a voice call
+                if (isVoice) {
+                    playAudioMock();
+                }
+
+            } catch (error) {
+                console.error("Chat error:", error);
+                addMessage(`Sorry, I couldn't communicate with the backend. Error: ${error.message}`, 'bot');
+            } finally {
+                setChatState(false);
+            }
+        }
+
+        async function startVoiceInput() {
+            // This mocks the entire STT/TTS round trip.
+            
+            // Mock STT input. This is the value that the Python mock returns.
+            const mockQuery = "What are the common medications for high blood pressure and what is the target sodium intake?";
+            
+            // Simulate the user speaking/recording
+            addMessage("*(Simulated voice input: " + mockQuery + ")*", 'user');
+            
+            // Call the shared sendMessage function with the voice flag set to true
+            await sendMessage(true, mockQuery);
+        }
+    </script>
+
+</body>
+</html>
